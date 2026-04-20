@@ -203,7 +203,7 @@
   <script>
     const SUPABASE_URL = 'https://fdryjbclahatkjjmouus.supabase.co';
     const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZkcnlqYmNsYWhhdGtqam1vdXVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ3NjI0NzcsImV4cCI6MjA5MDMzODQ3N30.ww2x5PITGsedwQcOyD2kfhTsNndMJOH_1npPXF0H5JQ';
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     let items = [];
 
@@ -216,7 +216,7 @@
 
     async function loadItems() {
       document.getElementById('loading').style.display = 'block';
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('shopping_items')
         .select('*')
         .order('created_at', { ascending: true });
@@ -263,7 +263,7 @@
       const btn = document.getElementById('addBtn');
       btn.disabled = true;
 
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('shopping_items')
         .insert([{ text, checked: false }])
         .select()
@@ -279,7 +279,7 @@
     }
 
     async function toggle(id, current) {
-      const { error } = await supabase
+      const { error } = await db
         .from('shopping_items')
         .update({ checked: !current })
         .eq('id', id);
@@ -290,7 +290,7 @@
     }
 
     async function remove(id) {
-      const { error } = await supabase
+      const { error } = await db
         .from('shopping_items')
         .delete()
         .eq('id', id);
@@ -304,7 +304,7 @@
       const checkedIds = items.filter(i => i.checked).map(i => i.id);
       if (checkedIds.length === 0) return;
 
-      const { error } = await supabase
+      const { error } = await db
         .from('shopping_items')
         .delete()
         .in('id', checkedIds);
