@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>쇼핑 리스트</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -49,9 +50,7 @@
       transition: border-color 0.2s;
     }
 
-    .input-row input:focus {
-      border-color: #4f8ef7;
-    }
+    .input-row input:focus { border-color: #4f8ef7; }
 
     .input-row button {
       padding: 12px 20px;
@@ -67,6 +66,7 @@
     }
 
     .input-row button:hover { background: #3a7be0; }
+    .input-row button:disabled { background: #a0c0f8; cursor: not-allowed; }
 
     .stats {
       font-size: 0.85rem;
@@ -163,6 +163,23 @@
     }
 
     .clear-btn:hover { border-color: #e74c3c; color: #e74c3c; }
+
+    .loading {
+      text-align: center;
+      color: #aaa;
+      padding: 40px 0;
+      font-size: 0.95rem;
+    }
+
+    .error-msg {
+      background: #fff0f0;
+      color: #e74c3c;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -171,20 +188,44 @@
 
     <div class="input-row">
       <input type="text" id="itemInput" placeholder="아이템을 입력하세요" />
-      <button onclick="addItem()">추가</button>
+      <button id="addBtn" onclick="addItem()">추가</button>
     </div>
 
+    <div class="error-msg" id="errorMsg"></div>
     <div class="stats" id="stats"></div>
-
     <ul id="list"></ul>
-
-    <div class="empty" id="empty">아직 항목이 없습니다</div>
+    <div class="loading" id="loading">불러오는 중...</div>
+    <div class="empty" id="empty" style="display:none">아직 항목이 없습니다</div>
 
     <button class="clear-btn" onclick="clearChecked()">완료 항목 삭제</button>
   </div>
 
   <script>
-    let items = JSON.parse(localStorage.getItem('shopping') || '[]');
+    const SUPABASE_URL = 'https://fdryjbclahatkjjmouus.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZkcnlqYmNsYWhhdGtqam1vdXVzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ3NjI0NzcsImV4cCI6MjA5MDMzODQ3N30.ww2x5PITGsedwQcOyD2kfhTsNndMJOH_1npPXF0H5JQ';
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let items = [];
+
+    function showError(msg) {
+      const el = document.getElementById('errorMsg');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 4000);
+    }
+
+    async function loadItems() {
+      document.getElementById('loading').style.display = 'block';
+      const { data, error } = await supabase
+        .from('shopping_items')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      document.getElementById('loading').style.display = 'none';
+      if (error) { showError('불러오기 실패: ' + error.message); return; }
+      items = data;
+      render();
+    }
 
     function render() {
       const list = document.getElementById('list');
@@ -201,42 +242,74 @@
       } else {
         empty.style.display = 'none';
         stats.innerHTML = `총 <span>${total}</span>개 · 완료 <span>${done}</span>개`;
-        items.forEach((item, idx) => {
+        items.forEach(item => {
           const li = document.createElement('li');
           if (item.checked) li.classList.add('checked');
           li.innerHTML = `
-            <div class="checkbox ${item.checked ? 'checked' : ''}" onclick="toggle(${idx})"></div>
+            <div class="checkbox ${item.checked ? 'checked' : ''}" onclick="toggle('${item.id}', ${item.checked})"></div>
             <span class="item-text">${escapeHtml(item.text)}</span>
-            <button class="delete-btn" onclick="remove(${idx})">✕</button>
+            <button class="delete-btn" onclick="remove('${item.id}')">✕</button>
           `;
           list.appendChild(li);
         });
       }
-
-      localStorage.setItem('shopping', JSON.stringify(items));
     }
 
-    function addItem() {
+    async function addItem() {
       const input = document.getElementById('itemInput');
       const text = input.value.trim();
       if (!text) return;
-      items.push({ text, checked: false });
+
+      const btn = document.getElementById('addBtn');
+      btn.disabled = true;
+
+      const { data, error } = await supabase
+        .from('shopping_items')
+        .insert([{ text, checked: false }])
+        .select()
+        .single();
+
+      btn.disabled = false;
+      if (error) { showError('추가 실패: ' + error.message); return; }
+
+      items.push(data);
       input.value = '';
       input.focus();
       render();
     }
 
-    function toggle(idx) {
-      items[idx].checked = !items[idx].checked;
+    async function toggle(id, current) {
+      const { error } = await supabase
+        .from('shopping_items')
+        .update({ checked: !current })
+        .eq('id', id);
+
+      if (error) { showError('업데이트 실패: ' + error.message); return; }
+      items = items.map(i => i.id === id ? { ...i, checked: !current } : i);
       render();
     }
 
-    function remove(idx) {
-      items.splice(idx, 1);
+    async function remove(id) {
+      const { error } = await supabase
+        .from('shopping_items')
+        .delete()
+        .eq('id', id);
+
+      if (error) { showError('삭제 실패: ' + error.message); return; }
+      items = items.filter(i => i.id !== id);
       render();
     }
 
-    function clearChecked() {
+    async function clearChecked() {
+      const checkedIds = items.filter(i => i.checked).map(i => i.id);
+      if (checkedIds.length === 0) return;
+
+      const { error } = await supabase
+        .from('shopping_items')
+        .delete()
+        .in('id', checkedIds);
+
+      if (error) { showError('삭제 실패: ' + error.message); return; }
       items = items.filter(i => !i.checked);
       render();
     }
@@ -249,7 +322,7 @@
       if (e.key === 'Enter') addItem();
     });
 
-    render();
+    loadItems();
   </script>
 </body>
 </html>
